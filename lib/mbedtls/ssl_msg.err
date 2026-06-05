@@ -1,0 +1,2 @@
+library/ssl_msg.c(2008): Warning! W124: Comparison result always 0
+library/ssl_msg.c(2060): Warning! W124: Comparison result always 0

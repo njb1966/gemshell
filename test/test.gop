@@ -1,0 +1,21 @@
+iWelcome to the GemShell Test Gophermap	fake	(NULL)	0
+i	fake	(NULL)	0
+iThis file exercises all gopher item types.	fake	(NULL)	0
+i	fake	(NULL)	0
+1Floodgap Systems Home	/	gopher.floodgap.com	70
+1Super-Dimensional Fortress	/	sdf.org	70
+i	fake	(NULL)	0
+0About This Server	/about.txt	gopher.floodgap.com	70
+0GemShell README	/README.txt	localhost	70
+i	fake	(NULL)	0
+iSearch:	fake	(NULL)	0
+7Search Veronica-2	/v2/vs	gopher.floodgap.com	70
+i	fake	(NULL)	0
+iBinary files:	fake	(NULL)	0
+9Binary archive	/files/archive.zip	gopher.floodgap.com	70
+IImage file	/images/photo.gif	gopher.floodgap.com	70
+i	fake	(NULL)	0
+3Error: this resource has moved	/old/path	gopher.floodgap.com	70
+i	fake	(NULL)	0
+iEnd of gophermap.	fake	(NULL)	0
+.

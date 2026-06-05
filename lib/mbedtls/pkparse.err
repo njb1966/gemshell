@@ -1,0 +1,1 @@
+library/pkparse.c(1226): Warning! W200: 'pk_info' has been referenced but never assigned a value

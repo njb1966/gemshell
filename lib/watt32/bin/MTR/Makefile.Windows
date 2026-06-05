@@ -1,0 +1,392 @@
+#
+# MTR Makefile for MSVC, clang-cl and djgpp on Windows.
+#
+DATE      := $(shell date +%d-%B-%Y)
+THIS_FILE := Makefile.Windows
+PYTHON    := py -3
+MAKEFLAGS += --warn-undefined-variables
+
+#
+# Options and roots. Change to suite.
+#
+USE_ASTYLE   ?= 1
+USE_IPV6     ?= 0
+USE_CURSES   ?= 1
+USE_SLANG    ?= 0
+USE_KERBEROS ?= 0
+
+WATT32_ROOT   := $(realpath $(WATT_ROOT))
+PDCURSES_ROOT ?= f:/MinGW32/src/TUI/PDcurses-wmcbrine
+SLANG_ROOT    ?= f:/MinGW32/src/TUI/SLang
+
+#
+# The below 'wshelper*.dll' files are part of "Kerberos For Windows".
+# Available here: https://web.mit.edu/kerberos/dist/index.html
+#
+KRB_ROOT ?= f:/MinGW32/src/inet/Crypto/Kerberos
+
+define Usage
+
+  make -f $(THIS_FILE) CC=<cl | clang-cl | gcc> [all | clean | realclean]
+    cl:        use MSVC's 'cl'
+    clang-cl:  use LLVM's 'clang-cl'
+    gcc:       use djgpp's 'gcc'
+endef
+
+ifneq ($(CC),cl)
+  ifneq ($(CC),clang-cl)
+    ifneq ($(CC),gcc)
+      $(error $(Usage))
+    endif
+  endif
+endif
+
+TARGETS = mtr.exe
+
+export CL=
+
+OBJ_DIR  = objects
+
+#
+# For targeting djgpp and building on Windows.
+#
+ifeq ($(CC),gcc)
+  #
+  # Curses with djgpp is untested.
+  #
+  USE_CURSES := 0
+
+  #
+  # Building on Windows is the only option now.
+  # Thus the cross-compiler '$(DJ_PREFIX)gcc.exe' MUST exist.
+  # Becoming something like 'f:/dev/djgpp/bin/i586-pc-msdosdjgpp-gcc'.
+  #
+  ifneq ($(OS),Windows_NT)
+    $(error Building on MSDOS is not supported)
+  endif
+
+  ifeq ($(DJ_PREFIX),)
+    $(error Define a $(DJ_PREFIX) to point to the ROOT of the djgpp cross compiler)
+  endif
+
+  _CC = $(DJ_PREFIX)gcc.exe
+  CFLAGS = -g -O2
+
+  #
+  # These stupid '$GCC_COLORS' messed up my shell big-time.
+  # Turn colours off.
+  #
+  CFLAGS += -fdiagnostics-color=never
+
+  #
+  # Watt-32 is the only option here.
+  #
+  CFLAGS += -DUSE_WATT32 -I$(WATT32_ROOT)/inc
+
+  O = o
+
+else
+  #
+  # For 'wshelp*.lib' + 'wshelp*.dll'
+  #
+  ifeq ($(CPU),x64)
+    BITS   = 64
+    PREFIX = amd64
+  else
+    BITS   = 32
+    PREFIX = i386
+  endif
+
+  CFLAGS = -nologo -MD -W3 -Ot -Zi    \
+           -D_CRT_SECURE_NO_WARNINGS  \
+           -D_CRT_NONSTDC_NO_WARNINGS \
+           -D_WINSOCK_DEPRECATED_NO_WARNINGS
+
+  LDFLAGS = -nologo -map -debug -verbose -incremental:no -nodefaultlib:uuid.lib
+
+  ifeq ($(USE_KERBEROS),1)
+    CFLAGS += -DUSE_KERBEROS -I$(KRB_ROOT)/include/windows # -DCorruptCheck
+  else
+    CFLAGS += -DUSE_WATT32 -I$(WATT32_ROOT)/inc
+  endif
+
+  _CC = $(CC)
+  O   = obj
+endif
+
+CFLAGS += -I.
+
+ifeq ($(USE_IPV6),1)
+  CFLAGS += -DENABLE_IPV6
+endif
+
+ifeq ($(CC),gcc)
+  WATT_LIB = $(WATT32_ROOT)/lib/libwatt.a
+
+else ifeq ($(CC),clang-cl)
+  CFLAGS += -ferror-limit=5               \
+            -fms-compatibility            \
+            -Wno-comment                  \
+            -Wno-macro-redefined          \
+            -Wno-pointer-sign             \
+            -Wno-constant-conversion      \
+            -Wno-null-dereference         \
+            -Wno-unused-variable          \
+            -Wno-unused-but-set-variable  \
+            -Wno-deprecated-non-prototype \
+            -Wno-deprecated-declarations  \
+            -Wno-incompatible-pointer-types
+
+  WATT_LIB = $(WATT32_ROOT)/lib/$(CPU)/wattcp_clang_imp.lib
+
+else
+  CFLAGS  += -wd4005 -wd4101 -wd4244 -wd4267
+  WATT_LIB = $(WATT32_ROOT)/lib/$(CPU)/wattcpvc_imp.lib
+endif
+
+#
+# SLang, PDCurses or no TUI?
+#
+ifeq ($(USE_CURSES),1)
+  ifeq ($(USE_SLANG),1)
+    CFLAGS  += -I$(SLANG_ROOT)/src -DUSE_SLANG
+    mtr_LIBS = $(SLANG_ROOT)/lib/wslang-$(CPU).lib
+  else
+    CFLAGS  += -I$(PDCURSES_ROOT)
+    mtr_LIBS = $(PDCURSES_ROOT)/lib/pdcurses-$(CPU).lib
+  endif
+else
+  CFLAGS += -DNO_CURSES
+
+  ifneq ($(CC),gcc)
+    #
+    # For 'unistd.h' and 'sys/time.h'
+    #
+    CFLAGS += -I./Missing
+  endif
+endif
+
+OS_LIBS = advapi32.lib user32.lib
+
+ifeq ($(USE_KERBEROS),1)
+  OS_LIBS  += ws2_32.lib
+  mtr_LIBS += $(KRB_ROOT)/lib/$(PREFIX)/wshelp$(BITS).lib
+
+  #
+  # Do not assume this is on '%PATH'. Copy to CWD.
+  #
+  TARGETS += wshelp$(BITS).dll
+else
+  mtr_LIBS += $(WATT_LIB)
+endif
+
+mtr_SRC = display.c \
+          dns.c     \
+          getopt.c  \
+          getopt1.c \
+          mtr.c     \
+          net.c     \
+          raw.c     \
+          report.c  \
+          select.c  \
+          split.c   \
+          win32.c
+
+ifeq ($(USE_CURSES),1)
+  mtr_SRC += curses.c
+endif
+
+all: $(TARGETS) epilogue
+
+epilogue:
+	$(call green_msg, Welcome to $(TARGETS))
+
+config.h: config.w32
+	cp --update $< $@
+	@echo
+
+mtr_OBJ = $(addprefix $(OBJ_DIR)/, $(notdir $(mtr_SRC:.c=.$(O))))
+
+ifeq ($(CC),gcc)
+  mtr.exe: $(mtr_OBJ) $(WATT_LIB)
+	$(call green_msg, Linking $@)
+	$(_CC) -o $@ $^
+	@echo
+
+else
+  mtr.exe: $(mtr_OBJ) $(mtr_LIBS) | check-for-unused-libs.py
+	$(call link_EXE, $@, $^ $(OS_LIBS))
+endif
+
+wshelp$(BITS).dll:
+	cp --update $(KRB_ROOT)/bin/wshelp$(BITS).dll .
+
+clean:
+	rm -fr $(OBJ_DIR)
+	rm -f vc1*.pdb config.h link.tmp cpp-filter.py check-for-unused-libs.py
+
+vclean realclean: clean
+	rm -f $(TARGETS:.exe=.{exe,map,pdb}) wshelp32.dll wshelp64.dll
+	rm -f .depend.Windows
+
+$(OBJ_DIR):
+	mkdir $@
+
+$(OBJ_DIR)/%.obj: %.c | config.h $(OBJ_DIR)
+	$(_CC) -c $(CFLAGS) -Fo./$@ $<
+	@echo
+
+$(OBJ_DIR)/%.o: %.c | config.h $(OBJ_DIR)
+	$(_CC) -c $(CFLAGS) -o $@ $<
+	@echo
+
+%.i: %.c FORCE config.h cpp-filter.py
+	$(call C_preprocess, $@, $<)
+
+cpp-filter.py: $(THIS_FILE)
+	$(call generate, $@, #)
+	$(file >> $@,if 1:)
+	$(file >> $@,$(CPP_FILTER_PY))
+
+check-for-unused-libs.py: $(THIS_FILE)
+	$(call generate, $@, #)
+	$(file >> $@,if 1:)
+	$(file >> $@,$(CHECK_FOR_UNUSED_LIBS_PY))
+
+FORCE:
+
+#
+# GNU-make macros:
+#
+# The following assumes you have MSys/Cygwin's echo with colour support.
+#
+BRIGHT_GREEN = \e[1;32m
+BRIGHT_WHITE = \e[1;37m
+
+colour_msg = @echo -e "$(1)\e[0m"
+green_msg  = $(call colour_msg,$(BRIGHT_GREEN)$(strip $(1)))
+
+define Warning
+  $(1)
+  $(1) DO NOT EDIT! This file was automatically generated
+  $(1) from $(realpath $(THIS_FILE)) at $(DATE).
+  $(1) Edit that file instead.
+  $(1)
+endef
+
+define generate
+  $(call green_msg, Generating $(1))
+  $(file > $(1),$(call Warning, $(2)))
+endef
+
+define link_EXE
+  $(call green_msg, Linking $(1))
+  link $(LDFLAGS) -out:$(strip $(1)) $(2) > link.tmp
+  @cat link.tmp >> $(1:.exe=.map)
+  @$(PYTHON) check-for-unused-libs.py link.tmp
+endef
+
+ifeq ($(USE_ASTYLE),1)
+  define C_preprocess
+    $(file  > $(1),/* The preprocessed and AStyle'd output of '$(strip $(2))':)
+    $(file >> $(1), * $(CC) -E)
+    @$(foreach f, $(CFLAGS), $(file >> $(1), * $(f)))
+    $(file >> $(1), *---------------------------------------------------------)
+    $(file >> $(1), */)
+    $(_CC) -E $(strip $(CFLAGS) $(2)) | $(PYTHON) cpp-filter.py | astyle >> $(1)
+  endef
+else
+  define C_preprocess
+    $(file  > $(1),/* The preprocessed output of '$(strip $(2))':)
+    $(file >> $(1), * $(CC) -E)
+    @$(foreach f, $(CFLAGS), $(file >> $(1), * $(f)))
+    $(file >> $(1), *---------------------------------------------------------)
+    $(file >> $(1), */)
+    $(_CC) -E $(strip $(CFLAGS) $(2)) | $(PYTHON) cpp-filter.py >> $(1)
+  endef
+endif
+
+define CPP_FILTER_PY
+  import sys, os
+
+  empty_lines = 0
+  while True:
+    line = sys.stdin.readline()
+    if not line:
+       break
+    line = line.rstrip()
+    if line == "":
+       empty_lines += 1
+       continue
+
+    l = line.lstrip()
+    if l.startswith("#line") or l.startswith("# "):
+       line = line.replace (r"\\", "/")
+
+    print (line)
+    if l == "}" or l == "};":
+       print ("")
+
+  print ("Removed %d empty lines." % empty_lines, file=sys.stderr)
+endef
+
+define CHECK_FOR_UNUSED_LIBS_PY
+  import os, sys
+
+  map_file = sys.argv[1]
+  ignore_libs = [ ] # "oldnames.lib" ]
+
+  class State():
+    IDLE   = 0
+    UNUSED = 1
+
+  class Colour():
+    RED = WHITE = RESET = ""
+
+  try:
+    from colorama import init, Fore, Style
+    init()
+    Colour.RED   = Fore.RED + Style.BRIGHT
+    Colour.WHITE = Fore.WHITE + Style.BRIGHT
+    Colour.RESET = Style.RESET_ALL
+  except:
+    pass
+
+  def report (unused):
+    num = len(unused)
+    plural = [ "library", "libraries" ]
+    if num > 0:
+       print ("%s%d unused %s in %s:%s" % (Colour.RED, num, plural[num > 1], map_file, Colour.RESET))
+       for u in sorted(unused):
+           print ("  " + u)
+    print ("%sDone%s\n" % (Colour.WHITE, Colour.RESET))
+
+  def process_map (state):
+    unused_libs = []
+    with open (map_file, "rt") as f:
+      lines = f.readlines()
+      for l in lines:
+        l = l.strip()
+        if l == "Unused libraries:":
+           state = State.UNUSED
+           continue
+        if state == State.UNUSED:
+           if l == "":
+              break
+           if os.path.basename (l).lower() not in ignore_libs:
+              unused_libs.append (l)
+    return unused_libs
+
+  report (process_map(State.IDLE))
+endef
+
+DEP_REPLACE = sed -e 's|\(.*\)\.o: |\n$$(OBJ_DIR)\/\1.$$(O): |' \
+                  -e 's@config.h @ @g'
+
+DEP_CFLAGS = -MM $(filter -D% -I%, $(CFLAGS))
+
+depend: config.h
+	$(call generate, .depend, #)
+	gcc $(DEP_CFLAGS) $(mtr_SRC) | $(DEP_REPLACE) >> .depend.Windows
+
+-include .depend.Windows

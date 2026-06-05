@@ -1,0 +1,51 @@
+# Welcome to GemShell Test Page
+
+This is a test page for the GemShell browser. It exercises all gemtext line types and various edge cases.
+
+## Navigation Links
+
+=> gemini://geminiprotocol.net/ Gemini Protocol Official Site
+=> gemini://cosmic.voyage/ Cosmic Voyage — collaborative fiction
+=> gemini://rawtext.club/ rawtext.club
+
+## Text Formatting
+
+This is a plain text paragraph that should word-wrap at the viewport width. It contains enough text to verify that wrapping works correctly across multiple lines and that the margin is consistent.
+
+### Subheading Level 3
+
+* First list item
+* Second list item with more text that might need wrapping if the line is long enough to exceed the viewport width
+* Third list item
+
+> This is a blockquote. It should appear in a distinct color with a left border marker.
+> Second line of the blockquote continues here.
+
+## Preformatted Block
+
+```test
+____ ____ _ _ _
+/ ___| ___ _ __ ___ / ___|| |__ ___| | |
+| | _ / _ \ '_ ` _ \\___ \| '_ \ / _ \ | |
+| |_| | __/ | | | | |___) | | | | __/ | |
+\____|\___|_| |_| |_|____/|_| |_|\___|_|_|
+```
+
+## More Links
+
+=> gemini://example.com/long/path/to/a/resource A link with a long path
+=> gopher://gopher.floodgap.com/ Floodgap Gopher (cross-protocol)
+=> /relative/path A relative link
+
+## Edge Cases
+
+A line that has no blank lines around it.
+Another line immediately after.
+
+
+
+Three blank lines above this one.
+
+=> gemini://example.com/
+
+The end.
